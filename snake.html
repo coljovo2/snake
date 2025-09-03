@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Snake Game + YouTube (updated)</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root {
+      --bg: #000;
+      --panel: #111;
+      --accent: limegreen;
+      --danger: #d33;
+      --muted: #ddd;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: white;
+      font-family: Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 8px;
+      box-sizing: border-box;
+    }
+
+    /* START SCREEN area: search above Start button */
+    #startScreen {
+      width: 100%;
+      max-width: 960px;
+      background: rgba(0,0,0,0.75);
+      border-radius: 10px;
+      padding: 14px;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      align-items: center;
+    }
+    #startScreen h1 { margin: 0; font-size: 20px; }
+    #startControls {
+      width: 100%;
+      max-width: 760px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: center;
+    }
+    #youtubeBar {
+      width: 100%;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    #youtubeBar input {
+      flex: 1;
+      padding: 8px;
+      font-size: 14px;
+      border-radius: 6px;
+      border: none;
+    }
+    #youtubeBar button {
+      padding: 8px 12px;
+      background: #e22;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    #startBtn {
+      padding: 12px 26px;
+      font-size: 18px;
+      background: var(--accent);
+      color: black;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    #startBtn[disabled] { opacity: 0.5; cursor: not-allowed; }
+
+    /* Player container */
+    #player {
+      width: 100%;
+      max-width: 560px;
+      margin: 6px 0;
+    }
+
+    /* Main game area: canvas + info panel (responsive layout) */
+    #gameArea {
+      width: 100%;
+      max-width: 960px;
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      justify-content: center;
+      box-sizing: border-box;
+    }
+
+    /* Canvas styling (visual size only) */
+    canvas {
+      background: var(--panel);
+      border: 2px solid white;
+      width: 100%;
+      max-width: 640px;
+      display: block;
+      border-radius: 6px;
+    }
+
+    /* Info panel outside the canvas */
+    #infoPanel {
+      width: 240px;
+      min-width: 160px;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.06);
+      padding: 10px;
+      border-radius: 8px;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    #infoPanel h3 { margin: 0 0 6px 0; font-size: 16px; color: var(--muted); }
+    .infoRow { display:flex; justify-content:space-between; gap:8px; font-size:14px; }
+    .infoLabel { color: #ccc; }
+    .infoValue { font-weight: 700; color: white; }
+
+    /* Controls below */
+    #controls {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: center;
+    }
+    .dpad { display:flex; gap:8px; align-items:center; justify-content:center; }
+    button.control {
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: none;
+      background: var(--accent);
+      color: black;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    #resetBtn { background: var(--danger); color: white; }
+
+    /* Responsive: mobile stack */
+    @media (max-width: 800px) {
+      #gameArea { flex-direction: column; align-items: center; }
+      #infoPanel { width: 95%; max-width: 420px; }
+      canvas { max-width: 420px; }
+      #player iframe { height: 200px; width: 100%; }
+    }
+
+  </style>
+</head>
+<body>
+
+  <!-- START SCREEN (search bar above the Start button) -->
+    <div id="startScreen">
+    <h1>🐍 Snake + YouTube</h1>
+
+    <div id="startControls">
+      <!-- user must paste a YouTube link here BEFORE starting -->
+      <div id="youtubeBar">
+        <input id="youtubeInput" type="text" placeholder="Paste YouTube link (youtube.com/watch?v=...) or youtu.be/..." />
+        <button id="loadBtn" onclick="loadVideo()">Load</button>
+      </div>
+
+      <div style="display:flex; gap:10px; align-items:center;">
+        <button id="startBtn" onclick="startGame()" disabled>▶️ Start Game</button>
+        <div style="color:#ccc; font-size:13px;">(You must load a video first)</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main game area: canvas + info panel -->
+  <div id="gameArea">
+    <canvas id="game"></canvas>
+
+    <div id="infoPanel" aria-live="polite">
+      <h3>Game Info</h3>
+      <div class="infoRow"><div class="infoLabel">Score</div><div id="infoScore" class="infoValue">0</div></div>
+      <div class="infoRow"><div class="infoLabel">Speed</div><div id="infoSpeed" class="infoValue">--</div></div>
+      <div class="infoRow"><div class="infoLabel">Foods</div><div id="infoFoods" class="infoValue">0</div></div>
+      <div class="infoRow"><div class="infoLabel">Time Left</div><div id="infoTime" class="infoValue">0s</div></div>
+      <div class="infoRow"><div class="infoLabel">Volume</div><div id="infoVolume" class="infoValue">100%</div></div>
+      <hr style="border:none;border-top:1px solid rgba(255,255,255,0.06); margin:8px 0;">
+      <div style="font-size:13px;color:#bbb">Controls</div>
+      <div style="display:flex; gap:8px; margin-top:6px;">
+        <button class="control" onclick="setDirection('UP')">⬆️</button>
+        <button class="control" onclick="setDirection('LEFT')">⬅️</button>
+        <button class="control" onclick="setDirection('DOWN')">⬇️</button>
+        <button class="control" onclick="setDirection('RIGHT')">➡️</button>
+      </div>
+      <button id="resetBtn" class="control" style="margin-top:10px; background:#d33; color:white;" onclick="resetGame()">🔄 Reset (full)</button>
+    </div>
+  </div>
+
+  <!-- Player now appears BELOW the game -->
+  <div id="player"></div>
+
+  <!-- YouTube IFrame API -->
+  <script src="https://www.youtube.com/iframe_api"></script>
+  
+  <script>
+    /* -------------------
+       YouTube / Player logic
+       ------------------- */
+    let player = null;
+    let pendingVideoId = null;
+    let isVideoLoaded = false;   // must be true before start
+    let currentVolume = 100;     // 0..100
+
+    // Called by YT API when ready
+    function onYouTubeIframeAPIReady() {
+      if (pendingVideoId) {
+        createPlayer(pendingVideoId);
+        pendingVideoId = null;
+      }
+    }
+
+    function extractVideoId(link) {
+      const t = (link || '').trim();
+      if (!t) return '';
+      try {
+        if (t.includes('youtube.com/watch?v=')) return t.split('v=')[1].split('&')[0];
+        if (t.includes('youtu.be/')) return t.split('youtu.be/')[1].split('?')[0];
+        // fallback: last segment
+        const parts = t.split('/');
+        return parts[parts.length - 1].split('?')[0];
+      } catch (e) { return ''; }
+    }
+
+    function createPlayer(videoId) {
+      document.getElementById('player').innerHTML = ''; // clear preview area
+      player = new YT.Player('player', {
+        height: '315',
+        width: '560',
+        videoId,
+        playerVars: { 'playsinline': 1, 'rel': 0 },
+        events: {
+          onReady: (e) => {
+            try { e.target.setVolume(currentVolume); } catch (err) {}
+            isVideoLoaded = true;
+            document.getElementById('startBtn').disabled = false;
+          },
+          onError: (ev) => {
+            alert('YouTube player error. Please try a different link.');
+            isVideoLoaded = false;
+            document.getElementById('startBtn').disabled = true;
+          }
+        }
+      });
+    }
+
+    function loadVideo() {
+      const link = document.getElementById('youtubeInput').value;
+      const id = extractVideoId(link);
+      if (!id) { alert('Invalid YouTube link'); return; }
+      // set flags and create or load
+      isVideoLoaded = false;
+      document.getElementById('startBtn').disabled = true;
+
+      if (typeof YT === 'undefined' || typeof YT.Player === 'undefined') {
+        pendingVideoId = id;
+        // the API script was included; wait for it to initialize
+      } else {
+        if (player && typeof player.loadVideoById === 'function') {
+          player.loadVideoById(id);
+          try { player.setVolume(currentVolume); } catch (e) {}
+          // we can't rely on immediate onReady if player already existed; wait a short while to enable start
+          setTimeout(() => {
+            isVideoLoaded = true;
+            document.getElementById('startBtn').disabled = false;
+          }, 600);
+        } else {
+          createPlayer(id);
+        }
+      }
+    }
+
+    /* -------------------
+       Game variables & defaults
+       ------------------- */
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+
+    let box, rows, cols;
+    let snake = [], direction = null, foods = [], score = 0, gameInterval = null, speed = 150;
+    let timerInterval = null, timeLeft = 20;
+
+    // volume decay variables
+    let volumeDecayInterval = null;
+
+    const DEFAULT_SPEED = 150;
+    const DEFAULT_TIME = 20;
+    const VOLUME_CHANGE_PER_FOOD = 5; // +5% per food (user requested)
+    const TIME_ADD_PER_FOOD = 5;      // +5 seconds per food
+
+    // NEW: decay settings - decrease 10% every 3 seconds while game runs
+    const VOLUME_DECAY_AMOUNT = 10; // percent
+    const VOLUME_DECAY_MS = 3000;   // ms
+
+    function resizeCanvas() {
+      const maxWidth = Math.floor(Math.min(window.innerWidth - 40, 640));
+      const height = Math.floor(window.innerHeight * 0.56);
+      canvas.width = Math.max(240, maxWidth);
+      canvas.height = Math.max(200, height);
+      box = (canvas.width < 360) ? 16 : 20;
+      cols = Math.floor(canvas.width / box);
+      rows = Math.floor(canvas.height / box);
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    function updateInfo() {
+      document.getElementById('infoScore').textContent = score;
+      document.getElementById('infoSpeed').textContent = Math.max(0, 200 - speed);
+      document.getElementById('infoFoods').textContent = foods.length;
+      document.getElementById('infoTime').textContent = timeLeft + 's';
+      document.getElementById('infoVolume').textContent = currentVolume + '%';
+    }
+
+    function clearAllIntervals() {
+      if (gameInterval) { clearInterval(gameInterval); gameInterval = null; }
+      if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+      if (volumeDecayInterval) { clearInterval(volumeDecayInterval); volumeDecayInterval = null; }
+    }
+
+    // start the periodic volume decay (runs only during active game)
+    function startVolumeDecay() {
+      // clear old if present
+      if (volumeDecayInterval) { clearInterval(volumeDecayInterval); volumeDecayInterval = null; }
+      volumeDecayInterval = setInterval(() => {
+        // decrease currentVolume by decay amount, clamp to 0
+        currentVolume = Math.max(0, currentVolume - VOLUME_DECAY_AMOUNT);
+        if (player && typeof player.setVolume === 'function') {
+          try { player.setVolume(currentVolume); } catch (e) {}
+        }
+        updateInfo();
+      }, VOLUME_DECAY_MS);
+    }
+
+    function initGame() {
+      resizeCanvas();
+
+      // initialize game state
+      snake = [{ x: Math.floor(cols / 2) * box, y: Math.floor(rows / 2) * box }];
+      direction = null;
+      foods = [spawnFood()];
+      score = 0;
+      speed = DEFAULT_SPEED;
+      timeLeft = DEFAULT_TIME;
+
+      // ensure volume reset to 100 on new game start
+      currentVolume = 100;
+      if (player && typeof player.setVolume === 'function') {
+        try { player.setVolume(currentVolume); } catch (e) {}
+      }
+
+      // clear intervals & start them
+      clearAllIntervals();
+      timerInterval = setInterval(updateTimer, 1000);
+      gameInterval = setInterval(draw, speed);
+
+      // start the new decay interval
+      startVolumeDecay();
+
+      // update the outside info panel immediately
+      updateInfo();
+    }
+
+    function resetGame() {
+      // full reset of all settings & show start screen
+      clearAllIntervals();
+
+      snake = [];
+      direction = null;
+      foods = [];
+      score = 0;
+      speed = DEFAULT_SPEED;
+      timeLeft = DEFAULT_TIME;
+
+      currentVolume = 100;
+      if (player && typeof player.setVolume === 'function') {
+        try { player.setVolume(currentVolume); } catch (e) {}
+      }
+
+      // hide/reset canvas and show start area
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      document.getElementById('startScreen').style.display = 'flex';
+      document.getElementById('startBtn').disabled = !isVideoLoaded; // enable only if video loaded
+      updateInfo();
+    }
+
+    function spawnFood() {
+      return {
+        x: Math.floor(Math.random() * cols) * box,
+        y: Math.floor(Math.random() * rows) * box
+      };
+    }
+
+    function updateTimer() {
+      timeLeft--;
+      updateInfo();
+      if (timeLeft <= 0) {
+        endGame('Time');
+      }
+    }
+
+    function endGame(reason) {
+      clearAllIntervals();
+      alert((reason === 'Time' ? "⏳ Time's up!" : "Game Over!") + " Final Score: " + score);
+      // reset to defaults and show start screen
+      document.getElementById('startScreen').style.display = 'flex';
+      // also reset volume back to 100
+      currentVolume = 100;
+      if (player && typeof player.setVolume === 'function') {
+        try { player.setVolume(currentVolume); } catch (e) {}
+      }
+      updateInfo();
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' && direction !== 'RIGHT') direction = 'LEFT';
+      else if (e.key === 'ArrowUp' && direction !== 'DOWN') direction = 'UP';
+      else if (e.key === 'ArrowRight' && direction !== 'LEFT') direction = 'RIGHT';
+      else if (e.key === 'ArrowDown' && direction !== 'UP') direction = 'DOWN';
+    });
+
+    function setDirection(dir) {
+      if (dir === 'LEFT' && direction !== 'RIGHT') direction = 'LEFT';
+      if (dir === 'UP' && direction !== 'DOWN') direction = 'UP';
+      if (dir === 'RIGHT' && direction !== 'LEFT') direction = 'RIGHT';
+      if (dir === 'DOWN' && direction !== 'UP') direction = 'DOWN';
+    }
+
+    function draw() {
+      // background
+      ctx.fillStyle = '#111';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // draw snake
+      for (let i = 0; i < snake.length; i++) {
+        ctx.fillStyle = i === 0 ? 'lime' : 'green';
+        ctx.fillRect(snake[i].x, snake[i].y, box, box);
+      }
+
+      // draw foods
+      ctx.fillStyle = 'red';
+      foods.forEach(f => ctx.fillRect(f.x, f.y, box, box));
+
+      // next position
+      let snakeX = snake[0].x;
+      let snakeY = snake[0].y;
+      if (direction === 'LEFT') snakeX -= box;
+      if (direction === 'UP') snakeY -= box;
+      if (direction === 'RIGHT') snakeX += box;
+      if (direction === 'DOWN') snakeY += box;
+
+      let ate = false;
+      for (let i = 0; i < foods.length; i++) {
+        if (snakeX === foods[i].x && snakeY === foods[i].y) {
+          score++;
+          ate = true;
+          foods.splice(i, 1);
+          // spawn two new foods (as before)
+          foods.push(spawnFood(), spawnFood());
+          // speed up
+          speed = Math.max(50, speed - 5);
+          if (gameInterval) { clearInterval(gameInterval); gameInterval = setInterval(draw, speed); }
+
+          // NEW requested behavior: each food adds 5s and +5% volume (clamped to 100)
+          timeLeft += TIME_ADD_PER_FOOD;
+          currentVolume = Math.min(100, currentVolume + VOLUME_CHANGE_PER_FOOD);
+          if (player && typeof player.setVolume === 'function') {
+            try { player.setVolume(currentVolume); } catch (e) {}
+          }
+
+          break;
+        }
+      }
+
+      if (!ate) snake.pop();
+
+      const newHead = { x: snakeX, y: snakeY };
+
+      // collisions
+      if (
+        snakeX < 0 || snakeY < 0 ||
+        snakeX >= cols * box || snakeY >= rows * box ||
+        collision(newHead, snake)
+      ) {
+        endGame('Collision');
+        return;
+      }
+
+      snake.unshift(newHead);
+      // update outside info
+      updateInfo();
+    }
+
+    function collision(head, array) {
+      for (let i = 0; i < array.length; i++) {
+        if (head.x === array[i].x && head.y === array[i].y) return true;
+      }
+      return false;
+    }
+
+    /* Start game only if a video is loaded (user requested) */
+    function startGame() {
+      if (!isVideoLoaded) {
+        alert('Please load a YouTube video first.');
+        return;
+      }
+      document.getElementById('startScreen').style.display = 'none';
+      initGame();
+    }
+
+    // initialize canvas sizing now
+    resizeCanvas();
+    updateInfo();
+
+    // hook Reset UI button to resetGame (already wired in markup)
+    // resetGame function defined above.
+
+  </script>
+</body>
+</html>
